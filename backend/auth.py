@@ -197,10 +197,12 @@ def register_user(user_data: UserCreate, session: Session = Depends(get_session_
     except Exception as e:
         # Log the error (in a real app, use proper logging)
         print(f"Unexpected error during registration: {e}")
+        import traceback
+        print(traceback.format_exc())  # Print full traceback
         # Raise a generic error to avoid exposing internal details
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="An unexpected error occurred during registration"
+            detail=f"An unexpected error occurred during registration: {str(e)}"
         )
 
 @router.post("/sign-out")

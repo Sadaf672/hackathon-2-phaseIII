@@ -20,6 +20,7 @@ load_dotenv()
 import auth  # Explicitly import the auth.py file
 from auth import router as auth_router
 from api.routes.tasks import router as tasks_router
+from routes.chat import router as chat_router
 
 # DB & Models
 from db import get_session_dependency
@@ -103,6 +104,7 @@ async def on_startup():
 # Include routers
 app.include_router(tasks_router, prefix="/api", tags=["tasks"])
 app.include_router(auth_router, prefix="/api", tags=["auth"])  # auth endpoints under /api/auth
+app.include_router(chat_router)  # chat endpoints under /api/{user_id}/chat
 
 @app.get("/health")
 def health_check():

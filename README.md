@@ -15,6 +15,7 @@ This is a full-stack todo application built with Next.js, FastAPI, and Neon Post
 - Responsive UI with Tailwind CSS
 - REST API with JWT authentication
 - Neon Serverless PostgreSQL for persistent storage
+- AI Chatbot for natural language task management (using Cohere)
 
 ## Tech Stack
 
@@ -33,6 +34,7 @@ Create a `.env` file in the backend directory with the following variables:
 DATABASE_URL=postgresql://username:password@localhost:5432/todo_app
 BETTER_AUTH_SECRET=your-super-secret-jwt-key-here-must-be-at-least-32-characters-long
 FRONTEND_URL=http://localhost:3000
+COHERE_API_KEY=your-cohere-api-key-here
 ```
 
 ### Frontend (.env.local)
@@ -42,6 +44,7 @@ Create a `.env.local` file in the frontend directory with the following variable
 NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
 NEXT_PUBLIC_BETTER_AUTH_URL=http://localhost:8000
 BETTER_AUTH_SECRET=your-super-secret-jwt-key-here-must-be-at-least-32-characters-long
+NEXT_PUBLIC_API_URL=http://localhost:8000
 ```
 
 ## Setup Instructions

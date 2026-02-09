@@ -2,38 +2,30 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useAuth } from '@/components/AuthProviderWrapper';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const router = useRouter();
+  const auth = useAuth();
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
 
     try {
-      // Call the backend login API
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/api/auth/sign-in/email`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email, password }),
-      });
+      // Use the auth context to handle login
+      const success = await auth.login(email, password);
 
-      if (response.ok) {
-        const data = await response.json();
-        // Store the JWT token from the backend
-        localStorage.setItem('auth_token', data.access_token);
+      if (success) {
         router.push('/dashboard');
       } else {
-        const errorData = await response.json();
-        setError(errorData.detail || 'Login failed. Please try again.');
+        setError('Login failed. Please check your email and password and try again.');
       }
     } catch (err: any) {
-      setError(err.message || 'An error occurred during login');
       console.error('Login error:', err);
+      setError('An error occurred during login. Please check your internet connection and try again.');
     }
   };
 

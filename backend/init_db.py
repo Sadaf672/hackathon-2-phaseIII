@@ -1,4 +1,5 @@
 from models import Task, User
+from models.conversation import Conversation, Message
 from db import engine
 from sqlmodel import SQLModel
 from sqlalchemy.exc import ProgrammingError

@@ -2,23 +2,32 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-
-interface User {
-  name: string;
-  email: string;
-}
+import { useAuth } from '@/components/AuthProviderWrapper';
 
 interface HeaderProps {
-  user: User;
-  onLogout: () => void;
+  onLogout?: () => void; // Optional onLogout prop for backward compatibility
 }
 
-export const Header = ({ user, onLogout }: HeaderProps) => {
+export const Header = ({ onLogout }: HeaderProps) => {
   const router = useRouter();
+  const auth = useAuth();
 
-  const handleLogout = () => {
-    // Call the provided logout function from parent component
-    onLogout();
+  const handleLogout = async () => {
+    // If a custom logout function is provided, use it
+    if (onLogout) {
+      onLogout();
+      return;
+    }
+
+    // Otherwise, use our custom logout function
+    try {
+      auth.logout();
+      router.push('/(auth)/login');
+    } catch (error) {
+      console.error('Logout error:', error);
+      // Fallback to redirect even if logout fails
+      router.push('/(auth)/login');
+    }
   };
 
   return (
@@ -32,8 +41,8 @@ export const Header = ({ user, onLogout }: HeaderProps) => {
             <div className="ml-3 relative">
               <div className="flex items-center space-x-4">
                 <div className="text-right">
-                  <p className="text-sm font-medium text-gray-900">{user.name}</p>
-                  <p className="text-xs text-gray-500">{user.email}</p>
+                  <p className="text-sm font-medium text-gray-900">{auth.user?.name || 'User'}</p>
+                  <p className="text-xs text-gray-500">{auth.user?.email || ''}</p>
                 </div>
                 <button
                   onClick={handleLogout}

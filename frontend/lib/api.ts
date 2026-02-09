@@ -1,204 +1,309 @@
-// frontend/lib/api.ts
-import { Task, TaskCreate, TaskUpdate } from '@/types/task';
+/**
+ * API client for the Todo application
+ */
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000';
+// Get the base API URL from environment variable or default to development URL
+// Use direct backend URL to handle authentication and CORS
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8000';
 
-// Helper to get the JWT token from localStorage
-const getAuthToken = (): string | null => {
-  // Our custom auth stores the JWT token in localStorage under 'auth_token'
-  if (typeof window !== 'undefined') {
-    return localStorage.getItem('auth_token');
-  }
-  return null;
-};
+/**
+ * Interface for chat response
+ */
+export interface ChatResponse {
+  response: string;
+  conversation_id: number;
+  message_id: number;
+}
 
-// Helper to create headers with Better Auth token
-const getAuthHeaders = (): HeadersInit => {
-  const token = getAuthToken();
-  const headers: HeadersInit = {
-    'Content-Type': 'application/json',
-  };
+/**
+ * Send a message to the chat endpoint
+ */
+export async function sendMessage(
+  token: string,
+  userId: string,
+  message: string,
+  conversationId?: number | null
+): Promise<ChatResponse> {
+  console.log('Sending message to API:', { token: !!token, userId, message, conversationId });
 
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/${userId}/chat`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        message,
+        conversation_id: conversationId || null
+      }),
+    });
 
-  return headers;
-};
+    console.log('API response status:', response.status);
 
-// Tasks API functions
-export const taskApi = {
-  // Get all tasks with optional filters
-  getTasks: async (status?: 'all' | 'pending' | 'completed', sort?: 'created' | 'title'): Promise<Task[]> => {
-    let url = `${API_BASE_URL}/api/tasks`;
-    const params = new URLSearchParams();
-
-    if (status && status !== 'all') {
-      params.append('status', status);
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('API error response:', errorText);
+      throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`);
     }
 
-    if (sort) {
-      params.append('sort', sort);
+    const data: ChatResponse = await response.json();
+    console.log('API response data:', data);
+    return data;
+  } catch (error) {
+    console.error('Error sending message:', error);
+    throw error;
+  }
+}
+
+/**
+ * Decode JWT token to extract user ID
+ */
+export function decodeJWT(token: string): { sub?: string; [key: string]: any } | null {
+  try {
+    // Remove 'Bearer ' prefix if present
+    const cleanToken = token.startsWith('Bearer ') ? token.substring(7) : token;
+
+    // Split the token to get the payload
+    const parts = cleanToken.split('.');
+    if (parts.length !== 3) {
+      console.error('Invalid token format');
+      return null;
+    }
+
+    // Decode the payload (second part)
+    const payload = parts[1];
+    // Add padding if needed
+    const paddedPayload = payload + '='.repeat((4 - payload.length % 4) % 4);
+
+    // Decode base64 to string
+    let decodedPayload;
+    if (typeof window !== 'undefined') {
+      // Browser environment
+      decodedPayload = atob(paddedPayload);
+    } else {
+      // Node.js environment
+      decodedPayload = Buffer.from(paddedPayload, 'base64').toString('utf-8');
+    }
+
+    return JSON.parse(decodedPayload);
+  } catch (error) {
+    console.error('Error decoding JWT:', error);
+    return null;
+  }
+}
+
+/**
+ * Helper function to get the auth token from Better Auth
+ */
+async function getAuthToken(): Promise<string> {
+  // In a real implementation, you would use the Better Auth client to get the token
+  // For now, we'll implement a workaround until we can properly integrate
+  // First try to get the token from localStorage
+  let token = localStorage.getItem('better-auth-token') || localStorage.getItem('auth_token');
+
+  // If not found in localStorage, we would normally get it from the auth store
+  // But since we can't use hooks outside of components, we'll rely on localStorage for now
+  return token || '';
+}
+
+/**
+ * Get conversation history
+ */
+export async function getConversation(token: string, userId: string, conversationId: number) {
+  try {
+    const headers = await getAuthHeaders(token); // Use the same auth headers as other functions
+
+    const response = await fetch(`${API_BASE_URL}/api/${userId}/conversations/${conversationId}`, {
+      method: 'GET',
+      headers,
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const data = await response.json();
+    return data;
+  } catch (error) {
+    console.error('Error getting conversation:', error);
+    throw error;
+  }
+}
+
+// Define interfaces for task operations
+export interface Task {
+  id: number;
+  title: string;
+  description?: string;
+  completed: boolean;
+  user_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TaskCreate {
+  title: string;
+  description?: string;
+  completed?: boolean;
+}
+
+export interface TaskUpdate {
+  title?: string;
+  description?: string;
+  completed?: boolean;
+}
+
+// Task API functions
+async function getAuthHeaders(token: string): Promise<Record<string, string>> {
+  return {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${token}`
+  };
+}
+
+export async function getTasks(token: string, filter: 'all' | 'pending' | 'completed' = 'all', sort: 'created' | 'title' = 'created'): Promise<Task[]> {
+  try {
+    const headers = await getAuthHeaders(token);
+    let url = `${API_BASE_URL}/api/tasks`;
+
+    // Add query parameters for filtering and sorting
+    const params = new URLSearchParams();
+    if (filter !== 'all') {
+      params.append('status', filter);
+    }
+    if (sort === 'title') {
+      params.append('order_by', 'title');
+    } else {
+      params.append('order_by', 'created_at');
     }
 
     if (params.toString()) {
       url += `?${params.toString()}`;
     }
 
-    try {
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: getAuthHeaders(),
-      });
+    const response = await fetch(url, {
+      method: 'GET',
+      headers
+    });
 
-      if (!response.ok) {
-        if (response.status === 401) {
-          // Handle 401 error - likely means token is invalid/expired
-          // In a real app, this would trigger a logout
-          localStorage.removeItem('better-auth.session-token');
-          window.location.href = '/login';
-        }
-        const errorText = await response.text();
-        throw new Error(`Failed to fetch tasks: ${response.status} ${response.statusText}. ${errorText}`);
-      }
-
-      return await response.json();
-    } catch (error) {
-      console.error('Error fetching tasks:', error);
-      throw error;
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
     }
-  },
 
-  // Create a new task
-  createTask: async (taskData: TaskCreate): Promise<Task> => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/tasks`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(taskData),
-      });
+    const data = await response.json();
+    return data.tasks || data;
+  } catch (error) {
+    console.error('Error getting tasks:', error);
+    throw error;
+  }
+}
 
-      if (!response.ok) {
-        if (response.status === 401) {
-          // Handle 401 error
-          localStorage.removeItem('better-auth.session-token');
-          window.location.href = '/login';
-        }
-        const errorText = await response.text();
-        throw new Error(`Failed to create task: ${response.status} ${response.statusText}. ${errorText}`);
-      }
+export async function createTask(token: string, taskData: TaskCreate): Promise<Task> {
+  try {
+    const headers = await getAuthHeaders(token);
 
-      return await response.json();
-    } catch (error) {
-      console.error('Error creating task:', error);
-      throw error;
+    const response = await fetch(`${API_BASE_URL}/api/tasks`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(taskData)
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
     }
-  },
 
-  // Get a single task by ID
-  getTask: async (id: number): Promise<Task> => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/tasks/${id}`, {
-        method: 'GET',
-        headers: getAuthHeaders(),
-      });
+    return await response.json();
+  } catch (error) {
+    console.error('Error creating task:', error);
+    throw error;
+  }
+}
 
-      if (!response.ok) {
-        if (response.status === 401) {
-          // Handle 401 error
-          localStorage.removeItem('better-auth.session-token');
-          window.location.href = '/login';
-        } else if (response.status === 404) {
-          throw new Error('Task not found');
-        }
-        const errorText = await response.text();
-        throw new Error(`Failed to fetch task: ${response.status} ${response.statusText}. ${errorText}`);
-      }
+export async function updateTask(token: string, taskId: number, taskData: TaskUpdate): Promise<Task> {
+  try {
+    const headers = await getAuthHeaders(token);
 
-      return await response.json();
-    } catch (error) {
-      console.error('Error fetching task:', error);
-      throw error;
+    const response = await fetch(`${API_BASE_URL}/api/tasks/${taskId}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(taskData)
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
     }
-  },
 
-  // Update a task
-  updateTask: async (id: number, taskData: TaskUpdate): Promise<Task> => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/tasks/${id}`, {
-        method: 'PUT',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(taskData),
-      });
+    return await response.json();
+  } catch (error) {
+    console.error('Error updating task:', error);
+    throw error;
+  }
+}
 
-      if (!response.ok) {
-        if (response.status === 401) {
-          // Handle 401 error
-          localStorage.removeItem('better-auth.session-token');
-          window.location.href = '/login';
-        } else if (response.status === 404) {
-          throw new Error('Task not found');
-        }
-        const errorText = await response.text();
-        throw new Error(`Failed to update task: ${response.status} ${response.statusText}. ${errorText}`);
-      }
+export async function deleteTask(token: string, taskId: number): Promise<void> {
+  try {
+    const headers = await getAuthHeaders(token);
 
-      return await response.json();
-    } catch (error) {
-      console.error('Error updating task:', error);
-      throw error;
+    const response = await fetch(`${API_BASE_URL}/api/tasks/${taskId}`, {
+      method: 'DELETE',
+      headers
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
     }
-  },
+  } catch (error) {
+    console.error('Error deleting task:', error);
+    throw error;
+  }
+}
 
-  // Delete a task
-  deleteTask: async (id: number): Promise<void> => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/tasks/${id}`, {
-        method: 'DELETE',
-        headers: getAuthHeaders(),
-      });
+export async function toggleTaskCompletion(token: string, taskId: number): Promise<Task> {
+  try {
+    const headers = await getAuthHeaders(token);
 
-      if (!response.ok) {
-        if (response.status === 401) {
-          // Handle 401 error
-          localStorage.removeItem('better-auth.session-token');
-          window.location.href = '/login';
-        } else if (response.status === 404) {
-          throw new Error('Task not found');
-        }
-        const errorText = await response.text();
-        throw new Error(`Failed to delete task: ${response.status} ${response.statusText}. ${errorText}`);
-      }
-    } catch (error) {
-      console.error('Error deleting task:', error);
-      throw error;
+    // Get the current task to check its completion status
+    const currentTask = await getTaskById(token, taskId);
+
+    // Update the task with the opposite completion status
+    const updatedTask = await updateTask(token, taskId, {
+      completed: !currentTask.completed
+    });
+
+    return updatedTask;
+  } catch (error) {
+    console.error('Error toggling task completion:', error);
+    throw error;
+  }
+}
+
+export async function getTaskById(token: string, taskId: number): Promise<Task> {
+  try {
+    const headers = await getAuthHeaders(token);
+
+    const response = await fetch(`${API_BASE_URL}/api/tasks/${taskId}`, {
+      method: 'GET',
+      headers
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
     }
-  },
 
-  // Toggle task completion status
-  toggleTaskCompletion: async (id: number): Promise<Task> => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/tasks/${id}/complete`, {
-        method: 'PATCH',
-        headers: getAuthHeaders(),
-      });
+    return await response.json();
+  } catch (error) {
+    console.error('Error getting task by ID:', error);
+    throw error;
+  }
+}
 
-      if (!response.ok) {
-        if (response.status === 401) {
-          // Handle 401 error
-          localStorage.removeItem('better-auth.session-token');
-          window.location.href = '/login';
-        } else if (response.status === 404) {
-          throw new Error('Task not found');
-        }
-        const errorText = await response.text();
-        throw new Error(`Failed to toggle task completion: ${response.status} ${response.statusText}. ${errorText}`);
-      }
-
-      return await response.json();
-    } catch (error) {
-      console.error('Error toggling task completion:', error);
-      throw error;
-    }
-  },
+// Export the task API as an object
+export const taskApi = {
+  getTasks,
+  createTask,
+  updateTask,
+  deleteTask,
+  toggleTaskCompletion,
+  getTaskById
 };

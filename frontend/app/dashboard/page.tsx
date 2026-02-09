@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useAuth } from '@/components/AuthProviderWrapper';
 import { Header } from '@/components/Header';
 import { TaskForm } from '@/components/TaskForm';
 import { TaskList } from '@/components/TaskList';
@@ -11,6 +12,7 @@ import { taskApi } from '@/lib/api';
 
 export default function DashboardPage() {
   const router = useRouter();
+  const auth = useAuth();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -19,26 +21,41 @@ export default function DashboardPage() {
   const [filter, setFilter] = useState<'all' | 'pending' | 'completed'>('all');
   const [sort, setSort] = useState<'created' | 'title'>('created');
   const [currentUser, setCurrentUser] = useState({
-    name: 'Demo User',
-    email: 'demo@example.com'
+    name: auth.user?.name || 'User',
+    email: auth.user?.email || 'user@example.com'
   });
 
   // Check if user is authenticated
   useEffect(() => {
-    const token = localStorage.getItem('auth_token');
-    if (!token) {
-      // Redirect to login if no token found
-      router.push('/login');
+    if (!auth.token) {
+      // Redirect to login if not authenticated
+      router.push('/(auth)/login');
       return;
     }
-    // TODO: Verify token validity by calling an API endpoint if needed
-  }, [router]);
+  }, [auth.token, router]);
+
+  // Show loading state while checking auth status
+  if (auth.loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <h1 className="text-2xl font-bold text-gray-800">Loading...</h1>
+          <p className="text-gray-600 mt-2">Verifying your session.</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Redirect if not authenticated
+  if (!auth.token) {
+    return null; // The redirect effect will handle navigation
+  }
 
   // Fetch tasks from the API
   useEffect(() => {
     const fetchTasks = async () => {
       try {
-        const tasks = await taskApi.getTasks(filter, sort);
+        const tasks = await taskApi.getTasks(auth.token || '', filter, sort);
         setTasks(tasks);
       } catch (err: any) {
         setError(err.message || 'Failed to load tasks');
@@ -49,11 +66,11 @@ export default function DashboardPage() {
     };
 
     fetchTasks();
-  }, [filter, sort]);
+  }, [filter, sort, auth.token]);
 
   const handleCreateTask = async (taskData: TaskCreate) => {
     try {
-      const newTask = await taskApi.createTask(taskData);
+      const newTask = await taskApi.createTask(auth.token || '', taskData);
       setTasks([...tasks, newTask]);
       setShowForm(false);
     } catch (err: any) {
@@ -66,7 +83,7 @@ export default function DashboardPage() {
     if (!editingTask) return;
 
     try {
-      const updatedTask = await taskApi.updateTask(editingTask.id, taskData);
+      const updatedTask = await taskApi.updateTask(auth.token || '', editingTask.id, taskData);
       setTasks(tasks.map(task => task.id === editingTask.id ? updatedTask : task));
       setEditingTask(null);
       setShowForm(false);
@@ -88,7 +105,7 @@ export default function DashboardPage() {
 
   const handleDeleteTask = async (taskId: number) => {
     try {
-      await taskApi.deleteTask(taskId);
+      await taskApi.deleteTask(auth.token || '', taskId);
       setTasks(tasks.filter(task => task.id !== taskId));
     } catch (err: any) {
       setError(err.message || 'Failed to delete task');
@@ -98,7 +115,7 @@ export default function DashboardPage() {
 
   const handleToggleComplete = async (taskId: number) => {
     try {
-      const updatedTask = await taskApi.toggleTaskCompletion(taskId);
+      const updatedTask = await taskApi.toggleTaskCompletion(auth.token || '', taskId);
       setTasks(tasks.map(task => task.id === taskId ? updatedTask : task));
     } catch (err: any) {
       setError(err.message || 'Failed to toggle task completion');
@@ -113,20 +130,12 @@ export default function DashboardPage() {
 
   const handleLogout = async () => {
     try {
-      // Call the backend logout API
-      await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/api/auth/sign-out`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`,
-          'Content-Type': 'application/json',
-        },
-      });
+      // Use our custom logout function
+      auth.logout();
     } catch (err) {
       console.error('Logout API error:', err);
     } finally {
-      // Clear auth token from localStorage
-      localStorage.removeItem('auth_token');
-      router.push('/login');
+      router.push('/(auth)/login');
     }
   };
 
@@ -158,7 +167,7 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Header user={currentUser} onLogout={handleLogout} />
+      <Header />
 
       <main>
         <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
@@ -172,15 +181,26 @@ export default function DashboardPage() {
 
             <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-4 sm:space-y-0">
               <h2 className="text-2xl font-bold text-gray-800">My Tasks</h2>
-              <button
-                onClick={() => {
-                  setEditingTask(null);
-                  setShowForm(true);
-                }}
-                className="bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-              >
-                Add Task
-              </button>
+              <div className="flex space-x-4">
+                <button
+                  onClick={() => router.push('/chat')}
+                  className="bg-green-600 text-white px-4 py-2 rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 flex items-center"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M18 5v8a2 2 0 01-2 2h-5l-5 4v-4H4a2 2 0 01-2-2V5a2 2 0 012-2h12a2 2 0 012 2zM7 8H5v2h2V8zm2 0h2v2H9V8zm6 0h-2v2h2V8z" clipRule="evenodd" />
+                  </svg>
+                  AI Chat
+                </button>
+                <button
+                  onClick={() => {
+                    setEditingTask(null);
+                    setShowForm(true);
+                  }}
+                  className="bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                >
+                  Add Task
+                </button>
+              </div>
             </div>
 
             <div className="mb-6 flex flex-col md:flex-row md:space-x-4 space-y-4 md:space-y-0">

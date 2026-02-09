@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useAuth } from '@/components/AuthProviderWrapper';
 
 export default function SignupPage() {
   const [name, setName] = useState('');
@@ -11,6 +12,7 @@ export default function SignupPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const router = useRouter();
+  const auth = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -21,27 +23,17 @@ export default function SignupPage() {
     }
 
     try {
-      // Call the backend registration API
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/api/auth/sign-up`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email, password, name }),
-      });
+      // Use the auth context to handle signup
+      const success = await auth.signup(name, email, password);
 
-      if (response.ok) {
-        const data = await response.json();
-        // Store the JWT token from the backend
-        localStorage.setItem('auth_token', data.access_token);
+      if (success) {
         router.push('/dashboard');
       } else {
-        const errorData = await response.json();
-        setError(errorData.detail || 'Registration failed. Please try again.');
+        setError('Registration failed. Please try again or use a different email address.');
       }
     } catch (err) {
-      setError('An error occurred during registration. Please try again.');
       console.error('Registration error:', err);
+      setError('An error occurred during registration. Please check your internet connection and try again.');
     }
   };
 
